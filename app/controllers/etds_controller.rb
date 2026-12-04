@@ -7,12 +7,8 @@ class EtdsController < ApplicationController
   skip_verify_authorized
   skip_before_action :verify_authenticity_token
   before_action :authenticate
-  before_action :set_submission, only: :create
 
-  PHD_REGEX = /p\W*h\W*d/i
-  ENG_REGEX = /^eng$/i
-
-  attr_reader :invalid_xml_message, :message, :submission
+  attr_reader :invalid_xml_message
 
   # GET /etds
   # only here for peoplesoft ping
@@ -22,32 +18,22 @@ class EtdsController < ApplicationController
 
   # POST /etds
   # receives xml data from peoplesoft
-  def create # rubocop:disable Metrics/AbcSize
+  def create
+    return render status: :bad_request, plain: invalid_xml_message unless valid_xml?
+
     logger.info("RAW XML: #{request.raw_post}")
 
-    return unless submission
-
-    Submission.transaction do
-      submission.update!(submission_attributes)
-
-      PeoplesoftService.update(submission:, submission_params: etd_params.to_h)
-
-      submission.generate_and_attach_augmented_file!
-    end
-
-    render status: status_from_message, plain: "#{submission.druid} #{message}"
+    render_delivery(ApplyPeoplesoftDelivery.call(delivery_params: etd_params.to_h))
   end
 
   private
 
-  def status_from_message
-    return :created if @message == 'created'
-
-    :ok
-  end
-
-  def druid
-    @druid ||= submission.druid || RegisterService.register(submission:).externalIdentifier
+  def render_delivery(delivery)
+    if delivery.created?
+      render status: :created, plain: "#{delivery.submission.druid} created"
+    else
+      render status: :ok, plain: "#{delivery.submission.druid} updated"
+    end
   end
 
   def etd_params
@@ -63,19 +49,8 @@ class EtdsController < ApplicationController
     etd_params.fetch(:dissertationid)
   end
 
-  def title
-    etd_params.fetch(:title).squish
-  end
-
   def readers
     Array(etd_params.fetch(:reader))
-  end
-
-  def degree
-    return 'Ph.D.' if PHD_REGEX.match?(etd_params[:degree])
-    return 'Engineering' if ENG_REGEX.match?(etd_params[:degree])
-
-    etd_params[:degree]
   end
 
   # Authentication based on an allow list of server names and IP addresses
@@ -101,36 +76,6 @@ class EtdsController < ApplicationController
     else # When HB env is UAT or prod
       request_from_authorized_origin? || deny_access
     end
-  end
-
-  def set_submission
-    return render status: :bad_request, plain: invalid_xml_message unless valid_xml?
-
-    @submission = Submission.find_by(dissertation_id:) || Submission.new(dissertation_id:, title:)
-    @message = @submission.new_record? ? 'created' : 'updated'
-  end
-
-  # Translate the incoming XML data to attributes on the Submission model
-  # Exclude reader and registrar actions which are handled separately
-  def submission_attributes # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
-    # Reader and Registratar actions are handled separately
-    # so remove them from the attributes to be updated here
-    etd_params.to_h.except(:dissertationid, :reader, :title,
-                           :readerapproval, :readercomment, :readeractiondttm,
-                           :regapproval, :regcomment, :regactiondttm).tap do |attrs|
-      attrs[:druid] = druid
-      attrs[:dissertation_id] = dissertation_id
-      attrs[:title] = title
-      attrs[:etd_type] = attrs.delete(:type)
-      attrs[:ps_career] = attrs.delete(:career)
-      attrs[:department] = attrs.delete(:program)
-      attrs[:major] = attrs.delete(:plan)
-      attrs[:degree] = degree
-      attrs[:ps_subplan] = attrs.delete(:subplan)[:__content__] if attrs[:subplan]
-      attrs[:sub] = "deadline #{attrs.delete(:sub)[:deadline]}" if attrs[:sub]
-      attrs[:provost] = attrs.delete(:vpname)
-      attrs[:name] = attrs.delete(:name)&.gsub(/,(\S)/, ', \1')
-    end.compact
   end
 
   def valid_xml?
