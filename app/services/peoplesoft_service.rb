@@ -11,13 +11,11 @@ class PeoplesoftService
     @submission_params = submission_params
   end
 
+  # Callers must hold a row lock on the submission (as ApplyPeoplesoftDelivery does) to serialize
+  # concurrent (e.g., duplicate) Peoplesoft deliveries. Otherwise, overlapping deliveries each delete
+  # the same old readers and each create a new set, leaving the submission with duplicate readers.
   def update # rubocop:disable Metrics/AbcSize
     submission.transaction do
-      # Serialize concurrent (e.g., duplicate) Peoplesoft deliveries for this submission. Without
-      # the row lock, overlapping deliveries each delete the same old readers and each create a
-      # new set, leaving the submission with duplicate readers.
-      submission.lock!
-
       # First, assign the readers anew
       submission.readers.destroy_all
       submission.readers.create!(readers)
