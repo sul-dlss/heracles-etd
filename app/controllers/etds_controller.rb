@@ -18,23 +18,20 @@ class EtdsController < ApplicationController
 
   # POST /etds
   # receives xml data from peoplesoft
-  def create
+  def create # rubocop:disable Metrics/AbcSize
     return render status: :bad_request, plain: invalid_xml_message unless valid_xml?
 
     logger.info("RAW XML: #{request.raw_post}")
 
-    render_delivery(ApplyPeoplesoftDelivery.call(delivery_params: etd_params.to_h))
-  end
-
-  private
-
-  def render_delivery(delivery)
+    delivery = ApplyPeoplesoftDelivery.call(delivery_params: etd_params.to_h)
     if delivery.created?
       render status: :created, plain: "#{delivery.submission.druid} created"
     else
       render status: :ok, plain: "#{delivery.submission.druid} updated"
     end
   end
+
+  private
 
   def etd_params
     params.require(:DISSERTATION) # rubocop:disable Rails/StrongParametersExpect
