@@ -1,0 +1,22 @@
+# Herb configuration: https://herb-tools.dev/configuration
+# Pinning the version keeps a herb upgrade from enabling new rules until this is bumped.
+version: 0.11.3
+
+framework: actionview
+
+linter:
+  enabled: true
+  rules:
+    # Flags rendering ViewComponent instances held in variables, which herb can't tell from models.
+    actionview-no-implicit-partial:
+      enabled: false
+    # The app doesn't use CSP nonces (config/initializers/content_security_policy.rb is commented out).
+    html-require-script-nonce:
+      enabled: false
+    # ActiveAdmin view overrides copy the vendored gem's templates, which mark translations html_safe.
+    erb-no-unsafe-raw:
+      exclude:
+        - app/views/active_admin/**/*
+
+formatter:
+  enabled: false

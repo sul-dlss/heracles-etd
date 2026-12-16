@@ -10,7 +10,6 @@
   <ul role="list" class="flex flex-1 flex-col space-y-1.5">
     <% current_menu.items(self).each do |item| %>
       <% children = item.items(self).presence %>
-      <% data_open = current_menu_item?(item) ? 'data-open' : '' %>
       <%= tag.li class: 'group',
                  data: { item_id: item.id, open: current_menu_item?(item) || nil } do %>
         <% if children %>
